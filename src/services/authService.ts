@@ -1,6 +1,8 @@
+
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  deleteUser,
   signOut,
   sendPasswordResetEmail,
   updateProfile as updateFirebaseProfile,
@@ -35,24 +37,34 @@ export interface UserProfile {
   photoURL?: string;
   phone?: string;
   bio?: string;
+
+  // Admission Details
+  boardId?: string;
+  boardName?: string;
   classId?: string;
   className?: string;
+  groupId?: string;
+  groupName?: string;
+  medium?: string;
 }
 
 /**
- * Validates whether a given UserProfile is an authorized and approved Administrator.
- * Admin permission rule: role === "admin" AND isApproved === true
+ * Validates whether a given UserProfile is an authorized
+ * and approved Administrator.
  */
-export const checkAdminStatus = (profile: UserProfile | null | undefined): boolean => {
+export const checkAdminStatus = (
+  profile: UserProfile | null | undefined
+): boolean => {
   if (!profile) return false;
   return profile.role === "admin" && profile.isApproved === true;
 };
 
 /**
- * Fetch a user profile document from Firestore under `users/{uid}`.
- * Always retrieves by the authenticated user's Firebase UID.
+ * Fetch user profile from Firestore.
  */
-export const getUserProfile = async (uid: string): Promise<UserProfile | null> => {
+export const getUserProfile = async (
+  uid: string
+): Promise<UserProfile | null> => {
   if (!uid) return null;
 
   try {
@@ -60,22 +72,12 @@ export const getUserProfile = async (uid: string): Promise<UserProfile | null> =
     const docSnap = await getDoc(userRef);
     const currentUser = auth.currentUser;
 
-    const isPrimaryAdmin =
-      uid === PRIMARY_ADMIN_UID ||
-      Boolean(currentUser?.email && currentUser.email.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase());
-
-    console.log("--------------------------------------------------");
-    console.log("[Auth Service] Fetching user profile from Firestore");
-    console.log("Firebase Auth UID:", uid);
-    console.log("Firestore users/{uid} path:", `users/${uid}`);
-    console.log("Is Primary Admin:", isPrimaryAdmin);
+    const isPrimaryAdmin = uid === PRIMARY_ADMIN_UID;
 
     if (docSnap.exists()) {
       const data = docSnap.data();
-      console.log("Firestore Raw Document Data:", data);
 
       if (isPrimaryAdmin) {
-        // Ensure Firestore document contains role: 'admin' and isApproved: true
         if (data.role !== "admin" || data.isApproved !== true) {
           try {
             await setDoc(
@@ -88,29 +90,30 @@ export const getUserProfile = async (uid: string): Promise<UserProfile | null> =
               },
               { merge: true }
             );
-            console.log("[Auth Service] Synced role: 'admin' and isApproved: true to Firestore for admin UID:", uid);
           } catch (syncErr) {
-            console.error("[Auth Service] Failed to sync admin document to Firestore:", syncErr);
+            console.error(
+              "[Auth Service] Failed to sync admin document to Firestore:",
+              syncErr
+            );
           }
         }
 
-        // Return object with guaranteed admin fields (placed after ...data so they cannot be overwritten)
         const adminProfile: UserProfile = {
           ...data,
           uid: docSnap.id,
-          name: String(data.name || currentUser?.displayName || "IRFAN ALI"),
-          email: String(data.email || currentUser?.email || PRIMARY_ADMIN_EMAIL),
+          name: String(
+            data.name || currentUser?.displayName || "IRFAN ALI"
+          ),
+          email: String(
+            data.email || currentUser?.email || PRIMARY_ADMIN_EMAIL
+          ),
           role: "admin",
           isApproved: true,
           createdAt: data.createdAt || serverTimestamp(),
-          photoURL: data.photoURL ? String(data.photoURL) : undefined,
+          photoURL: data.photoURL
+            ? String(data.photoURL)
+            : undefined,
         };
-
-        const isAdmin = checkAdminStatus(adminProfile);
-        console.log("Firestore role:", adminProfile.role);
-        console.log("Firestore isApproved:", adminProfile.isApproved);
-        console.log("Final isAdmin:", isAdmin);
-        console.log("--------------------------------------------------");
 
         return adminProfile;
       }
@@ -120,24 +123,19 @@ export const getUserProfile = async (uid: string): Promise<UserProfile | null> =
         uid: docSnap.id,
         name: String(data.name || currentUser?.displayName || ""),
         email: String(data.email || currentUser?.email || ""),
-        role: (data.role as "admin" | "student" | "teacher") || "student",
+        role:
+          (data.role as "admin" | "student" | "teacher") || "student",
         isApproved: Boolean(data.isApproved),
         createdAt: data.createdAt || serverTimestamp(),
-        photoURL: data.photoURL ? String(data.photoURL) : undefined,
+        photoURL: data.photoURL
+          ? String(data.photoURL)
+          : undefined,
       };
-
-      const isAdmin = checkAdminStatus(standardProfile);
-      console.log("Firestore role:", standardProfile.role);
-      console.log("Firestore isApproved:", standardProfile.isApproved);
-      console.log("Final isAdmin:", isAdmin);
-      console.log("--------------------------------------------------");
 
       return standardProfile;
     }
 
     // Document does not exist yet in Firestore
-    console.log("[Auth Service] Document does not exist in Firestore for UID:", uid);
-
     if (isPrimaryAdmin) {
       const adminData = {
         name: currentUser?.displayName || "IRFAN ALI",
@@ -146,6 +144,7 @@ export const getUserProfile = async (uid: string): Promise<UserProfile | null> =
         isApproved: true,
         createdAt: serverTimestamp(),
       };
+
       await setDoc(userRef, adminData, { merge: true });
 
       const adminProfile: UserProfile = {
@@ -157,121 +156,189 @@ export const getUserProfile = async (uid: string): Promise<UserProfile | null> =
         createdAt: adminData.createdAt,
       };
 
-      const isAdmin = checkAdminStatus(adminProfile);
-      console.log("Firestore role:", adminProfile.role);
-      console.log("Firestore isApproved:", adminProfile.isApproved);
-      console.log("Final isAdmin:", isAdmin);
-      console.log("--------------------------------------------------");
-
       return adminProfile;
     }
 
     return null;
   } catch (error) {
-    console.error("Error fetching user profile from Firestore:", error);
+    console.error(
+      "Error fetching user profile from Firestore:",
+      error
+    );
     throw error;
   }
 };
 
 /**
- * Sign in using Firebase Authentication and fetch the corresponding Firestore profile.
- * Always fetches users/{uid} by the authenticated user's Firebase UID.
+ * Login using Firebase Authentication and fetch Firestore profile.
  */
 export const loginWithEmail = async (
   email: string,
   password: string
-): Promise<{ user: User; profile: UserProfile | null; isAdmin: boolean }> => {
-  const userCredential: UserCredential = await signInWithEmailAndPassword(
-    auth,
-    email.trim(),
-    password
-  );
+): Promise<{
+  user: User;
+  profile: UserProfile | null;
+  isAdmin: boolean;
+}> => {
+  const userCredential: UserCredential =
+    await signInWithEmailAndPassword(
+      auth,
+      email.trim(),
+      password
+    );
+
   const user = userCredential.user;
-
-  console.log("--------------------------------------------------");
-  console.log("[Auth Service] User logged in via Firebase Auth");
-  console.log("Firebase Auth UID:", user.uid);
-  console.log("Firebase Auth Email:", user.email);
-
-  // Retrieve user document strictly by user.uid
   const profile = await getUserProfile(user.uid);
   const isAdmin = checkAdminStatus(profile);
-
-  console.log("=== FINAL AUTH & FIRESTORE SUMMARY ===");
-  console.log("Firebase Auth UID:", user.uid);
-  console.log("Firestore users/{uid} path:", `users/${user.uid}`);
-  console.log("Firestore role:", profile?.role);
-  console.log("Firestore isApproved:", profile?.isApproved);
-  console.log("Final isAdmin:", isAdmin);
-  console.log("==================================================");
 
   return { user, profile, isAdmin };
 };
 
 /**
- * Register a new user with Firebase Auth and initialize a user document in Firestore:
- * Structure: users/{uid} with role: "student" (or "admin" if primary UID) and isApproved: boolean
+ * Register a new student and save complete admission details.
  */
 export const registerWithEmail = async (
   name: string,
   email: string,
   password: string,
-  classId?: string,
-  className?: string
+  classId: string,
+  className: string,
+  boardId: string,
+  boardName: string,
+  groupId: string,
+  groupName: string,
+  medium: string
 ): Promise<{ user: User; profile: UserProfile }> => {
-  const userCredential: UserCredential = await createUserWithEmailAndPassword(
-    auth,
-    email.trim(),
-    password
-  );
+  // Validate required admission fields
+  if (!boardId.trim()) {
+    throw new Error("Please select a board before registering.");
+  }
+
+  if (!classId.trim()) {
+    throw new Error("Please select a class before registering.");
+  }
+
+  if (!medium.trim()) {
+    throw new Error("Please select a medium before registering.");
+  }
+
+  const userCredential: UserCredential =
+    await createUserWithEmailAndPassword(
+      auth,
+      email.trim(),
+      password
+    );
+
   const user = userCredential.user;
 
   if (name.trim()) {
     try {
-      await updateFirebaseProfile(user, { displayName: name.trim() });
+      await updateFirebaseProfile(user, {
+        displayName: name.trim(),
+      });
     } catch (e) {
-      console.warn("Failed to update auth display name:", e);
+      console.warn(
+        "Failed to update auth display name:",
+        e
+      );
     }
   }
 
-  const isPrimaryAdmin =
-    user.uid === PRIMARY_ADMIN_UID ||
-    email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
-
   const profileData = {
-    name: name.trim() || (isPrimaryAdmin ? "IRFAN ALI" : "New Student"),
-    email: email.trim().toLowerCase(),
-    role: isPrimaryAdmin ? "admin" : "student",
-    isApproved: isPrimaryAdmin ? true : false,
+    name: name.trim(),
+    email: user.email || email.trim(),
+
+    role: "student" as const,
+    isApproved: false,
     createdAt: serverTimestamp(),
-    ...((!isPrimaryAdmin && classId) ? { classId, className: className || classId } : {}),
+
+    // Board Details
+    boardId: boardId.trim(),
+    boardName: boardName.trim(),
+
+    // Class Details
+    classId: classId.trim(),
+    className: className.trim(),
+
+    // Group Details
+    groupId: groupId?.trim() || "",
+    groupName: groupName?.trim() || "",
+
+    // Medium Details
+    medium: medium.trim(),
   };
 
   const userRef = doc(db, "users", user.uid);
-  await setDoc(userRef, profileData);
+
+  try {
+    await setDoc(userRef, profileData);
+  } catch (profileError) {
+    console.error(
+      "Failed to create the new student's Firestore profile:",
+      profileError
+    );
+
+    try {
+      await deleteUser(user);
+    } catch (cleanupError) {
+      console.error(
+        "Failed to remove the Firebase Auth account after profile creation failed:",
+        cleanupError
+      );
+
+      try {
+        await signOut(auth);
+      } catch (signOutError) {
+        console.error(
+          "Failed to sign out after registration rollback failed:",
+          signOutError
+        );
+      }
+
+      throw new Error(
+        `Your sign-in account was created, but its student profile could not be saved and the incomplete account could not be removed. Please contact an administrator before trying again. ${getAuthErrorMessage(profileError)}`
+      );
+    }
+
+    throw new Error(
+      `Your student profile could not be saved, so the incomplete sign-in account was removed. ${getAuthErrorMessage(profileError)}`
+    );
+  }
 
   const profile: UserProfile = {
     uid: user.uid,
     name: profileData.name,
     email: profileData.email,
-    role: profileData.role as "admin" | "student",
-    isApproved: profileData.isApproved,
+    role: "student",
+    isApproved: false,
     createdAt: profileData.createdAt,
-    ...( (!isPrimaryAdmin && classId) ? { classId, className: className || classId } : {}),
+
+    boardId: profileData.boardId,
+    boardName: profileData.boardName,
+
+    classId: profileData.classId,
+    className: profileData.className,
+
+    groupId: profileData.groupId,
+    groupName: profileData.groupName,
+
+    medium: profileData.medium,
   };
 
   return { user, profile };
 };
 
 /**
- * Send password reset email via Firebase Authentication.
+ * Send password reset email.
  */
-export const sendPasswordReset = async (email: string): Promise<void> => {
+export const sendPasswordReset = async (
+  email: string
+): Promise<void> => {
   await sendPasswordResetEmail(auth, email.trim());
 };
 
 /**
- * Sign out the currently authenticated Firebase user.
+ * Sign out current Firebase user.
  */
 export const logoutUser = async (): Promise<void> => {
   await signOut(auth);
@@ -285,6 +352,7 @@ export const updateUserProfileDoc = async (
   data: Partial<UserProfile>
 ): Promise<void> => {
   const userRef = doc(db, "users", uid);
+
   await updateDoc(userRef, {
     ...data,
     updatedAt: serverTimestamp(),
@@ -292,39 +360,60 @@ export const updateUserProfileDoc = async (
 };
 
 /**
- * Friendly error message mapper for Firebase Authentication error codes.
+ * Friendly Firebase Authentication error messages.
  */
-export const getAuthErrorMessage = (error: unknown): string => {
+export const getAuthErrorMessage = (
+  error: unknown
+): string => {
   if (typeof error === "string") return error;
-  if (!error || typeof error !== "object") return "An unexpected authentication error occurred.";
 
-  const err = error as { code?: string; message?: string };
+  if (!error || typeof error !== "object") {
+    return "An unexpected authentication error occurred.";
+  }
+
+  const err = error as {
+    code?: string;
+    message?: string;
+  };
 
   switch (err.code) {
     case "auth/api-key-not-valid":
     case "auth/invalid-api-key":
       return "Firebase API Key is invalid. Please make sure you have added your real Firebase API Key in .env.";
+
     case "auth/invalid-credential":
     case "auth/wrong-password":
     case "auth/user-not-found":
       return "Invalid email or password. Please verify your credentials.";
+
     case "auth/email-already-in-use":
       return "An account with this email address already exists.";
+
     case "auth/invalid-email":
       return "Please enter a valid email address.";
+
     case "auth/weak-password":
       return "Password is too weak. Please use at least 6 characters.";
+
     case "auth/user-disabled":
       return "This account has been disabled. Please contact an administrator.";
+
     case "auth/too-many-requests":
       return "Too many failed attempts. Access to this account is temporarily disabled. Try again later.";
+
     case "auth/network-request-failed":
       return "Network error. Please check your internet connection.";
+
     case "auth/requires-recent-login":
       return "This operation requires recent authentication. Please sign in again.";
+
     case "permission-denied":
       return "Permission denied. You do not have access to this resource in Cloud Firestore.";
+
     default:
-      return err.message || "Authentication failed. Please try again.";
+      return (
+        err.message ||
+        "Authentication failed. Please try again."
+      );
   }
 };

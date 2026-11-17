@@ -42,6 +42,40 @@ export default function ProtectedRoute({ children, requireAdmin = true }) {
     );
   }
 
+  if (userProfile.isApproved !== true) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+        <div className="w-full max-w-md space-y-6 rounded-2xl border border-border bg-card p-6 text-center shadow-xl sm:p-8">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/10 text-amber-500">
+            <ShieldAlert className="h-8 w-8" />
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              Approval Pending
+            </h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Your student account is awaiting administrator approval. Curriculum
+              materials will be available after your account is approved.
+            </p>
+          </div>
+
+          <Button
+            variant="outline"
+            className="w-full gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={async () => {
+              await logout();
+              navigate("/login");
+            }}
+          >
+            <LogOut className="h-4 w-4" />
+            Sign Out
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   // Admin route requested but user is not an approved admin
   if (requireAdmin && !isAdmin) {
     const role = userProfile?.role || "user";

@@ -97,10 +97,11 @@ export default function DashboardPage() {
 
   // Student Calculations strictly filtered to student's class
   const studentClassId = !isAdmin ? userProfile?.classId : null;
+  const normalizeClassId = (value) => String(value ?? "").trim().toLowerCase();
 
   const studentClass = useMemo(() => {
     if (!studentClassId) return null;
-    return classes.find((c) => String(c.id) === String(studentClassId)) || {
+    return classes.find((c) => normalizeClassId(c.id) === normalizeClassId(studentClassId)) || {
       id: studentClassId,
       name: userProfile?.className || `Class ${String(studentClassId).replace("class-", "")}`,
     };
@@ -109,32 +110,84 @@ export default function DashboardPage() {
   const studentSubjects = useMemo(() => {
     if (isAdmin) return subjects;
     if (!studentClassId) return [];
-    return subjects.filter((s) => String(s.classId) === String(studentClassId));
-  }, [subjects, isAdmin, studentClassId]);
+
+    return subjects.filter((subject) => {
+      const sameClassId = normalizeClassId(subject.classId) === normalizeClassId(studentClassId);
+      const sameClassName =
+        userProfile?.className &&
+        normalizeClassId(subject.className || "") === normalizeClassId(userProfile.className);
+      return sameClassId || sameClassName;
+    });
+  }, [subjects, isAdmin, studentClassId, userProfile]);
 
   const studentBooks = useMemo(() => {
     if (isAdmin) return books;
     if (!studentClassId) return [];
-    return books.filter((b) => String(b.classId) === String(studentClassId));
-  }, [books, isAdmin, studentClassId]);
+    return books.filter(
+      (book) =>
+        normalizeClassId(book.classId) === normalizeClassId(studentClassId) ||
+        (!book.classId &&
+          studentSubjects.some(
+            (subject) => normalizeClassId(subject.id) === normalizeClassId(book.subjectId)
+          ))
+    );
+  }, [books, isAdmin, studentClassId, studentSubjects]);
 
   const studentChapters = useMemo(() => {
     if (isAdmin) return chapters;
     if (!studentClassId) return [];
-    return chapters.filter((c) => String(c.classId) === String(studentClassId));
-  }, [chapters, isAdmin, studentClassId]);
+    const studentSubjectIds = new Set(studentSubjects.map((subject) => normalizeClassId(subject.id)));
+    const studentBookIds = new Set(studentBooks.map((book) => normalizeClassId(book.id)));
+    return chapters.filter(
+      (chapter) =>
+        normalizeClassId(chapter.classId) === normalizeClassId(studentClassId) ||
+        studentSubjectIds.has(normalizeClassId(chapter.subjectId)) ||
+        (chapter.bookId && studentBookIds.has(normalizeClassId(chapter.bookId)))
+    );
+  }, [chapters, isAdmin, studentClassId, studentSubjects, studentBooks]);
 
   const studentQuizzes = useMemo(() => {
     if (isAdmin) return quizzes;
     if (!studentClassId) return [];
-    return quizzes.filter((q) => String(q.classId) === String(studentClassId));
+    return quizzes.filter(
+      (quiz) => normalizeClassId(quiz.classId) === normalizeClassId(studentClassId)
+    );
   }, [quizzes, isAdmin, studentClassId]);
 
   const studentAssignments = useMemo(() => {
     if (isAdmin) return assignments;
     if (!studentClassId) return [];
-    return assignments.filter((a) => String(a.classId) === String(studentClassId));
+    return assignments.filter(
+      (assignment) => normalizeClassId(assignment.classId) === normalizeClassId(studentClassId)
+    );
   }, [assignments, isAdmin, studentClassId]);
+
+  const studentSubjectChapterCounts = useMemo(() => {
+    return studentSubjects.map((subject) => {
+      const subjectBooks = studentBooks.filter(
+        (book) => normalizeClassId(book.subjectId) === normalizeClassId(subject.id)
+      );
+      const subjectBookIds = new Set(subjectBooks.map((book) => normalizeClassId(book.id)));
+      const subjectChapterIds = new Set(
+        studentChapters
+          .filter(
+            (chapter) =>
+              normalizeClassId(chapter.subjectId) === normalizeClassId(subject.id) ||
+              (chapter.bookId && subjectBookIds.has(normalizeClassId(chapter.bookId)))
+          )
+          .map((chapter) => chapter.id)
+      );
+      const subjectQuizCount = studentQuizzes.filter(
+        (quiz) => normalizeClassId(quiz.subjectId) === normalizeClassId(subject.id)
+      ).length;
+
+      return {
+        subjectId: subject.id,
+        chapterCount: subjectChapterIds.size,
+        quizCount: subjectQuizCount,
+      };
+    });
+  }, [studentSubjects, studentBooks, studentChapters, studentQuizzes]);
 
   const userAttempts = useMemo(() => {
     if (!user) return [];
@@ -198,75 +251,59 @@ export default function DashboardPage() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
-      {/* Hero Welcome Banner */}
-      <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-card border border-border/80 shadow-xl shadow-black/5 dark:shadow-black/20">
-        {/* Glow backdrop */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full opacity-40 dark:opacity-60"
-          style={{
-            background:
-              "radial-gradient(circle, var(--color-accent-glow) 0%, transparent 70%)",
-          }}
-        />
+      {isAdmin && (
+        <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-card border border-border/80 shadow-xl shadow-black/5 dark:shadow-black/20">
+          {/* Glow backdrop */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full opacity-40 dark:opacity-60"
+            style={{
+              background:
+                "radial-gradient(circle, var(--color-accent-glow) 0%, transparent 70%)",
+            }}
+          />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs px-3 py-1 rounded-full font-bold bg-primary/10 text-primary border border-primary/20 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                {isAdmin ? "Institutional Admin Portal" : "Student Preparation Dashboard"}
-              </span>
-
-              {!isAdmin && userProfile?.className && (
-                <span className="text-xs px-3 py-1 rounded-full font-semibold bg-secondary text-secondary-foreground border border-border">
-                  {userProfile.className}
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-2xl">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs px-3 py-1 rounded-full font-bold bg-primary/10 text-primary border border-primary/20 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  {"Institutional Admin Portal"}
                 </span>
-              )}
 
-              <span className="text-xs text-muted-foreground font-medium hidden sm:inline">
-                {currentDateStr}
-              </span>
+                <span className="text-xs text-muted-foreground font-medium hidden sm:inline">
+                  {currentDateStr}
+                </span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-foreground">
+                Welcome back, <span className="gradient-accent-text">{displayName}</span>
+              </h1>
+
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                Oversee student admissions, official Sindh Textbook Board curriculum, virtual tests, and homework submissions.
+              </p>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-foreground">
-              Welcome back, <span className="gradient-accent-text">{displayName}</span>
-            </h1>
-
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              {isAdmin
-                ? "Oversee student admissions, official Sindh Textbook Board curriculum, virtual tests, and homework submissions."
-                : `You are enrolled in ${userProfile?.className || "your class"}. All textbooks, chapters, quizzes, and assignments are customized to your syllabus.`}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            {isAdmin ? (
+            <div className="flex items-center gap-3 shrink-0">
               <Button
                 onClick={() => navigate("/quizzes")}
                 className="text-xs font-bold rounded-xl h-10 px-4 bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-500 text-white shadow-[0_4px_20px_var(--color-accent-glow)] hover:shadow-[0_6px_28px_var(--color-accent-glow)] gap-2"
               >
                 <Plus className="w-4 h-4" /> Create New Quiz
               </Button>
-            ) : (
-              <Button
-                onClick={() => navigate("/quizzes")}
-                className="text-xs font-bold rounded-xl h-10 px-4 bg-gradient-to-r from-teal-600 via-teal-500 to-cyan-500 text-white shadow-[0_4px_20px_var(--color-accent-glow)] hover:shadow-[0_6px_28px_var(--color-accent-glow)] gap-2"
-              >
-                <PlayCircle className="w-4 h-4" /> Take Quiz
-              </Button>
-            )}
 
-            <Button
-              variant="outline"
-              onClick={() => navigate("/classes")}
-              className="text-xs font-semibold rounded-xl h-10 px-4"
-            >
-              {isAdmin ? "Curriculum" : "My Class"}
-            </Button>
+              <Button
+                variant="outline"
+                onClick={() => navigate("/classes")}
+                className="text-xs font-semibold rounded-xl h-10 px-4"
+              >
+                Curriculum
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* =========================================================================
           ADMIN DASHBOARD VIEW
@@ -302,22 +339,6 @@ export default function DashboardPage() {
               </div>
               <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider mt-0.5">
                 Pending Admissions
-              </div>
-            </div>
-
-            {/* Total Classes */}
-            <div
-              onClick={() => navigate("/classes")}
-              className="p-4 rounded-2xl bg-card border border-border/80 hover:border-primary/40 hover:-translate-y-0.5 transition-all cursor-pointer shadow-xs"
-            >
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center mb-2">
-                <GraduationCap className="w-4 h-4" />
-              </div>
-              <div className="text-2xl font-black text-foreground">
-                {classes.length || 5}
-              </div>
-              <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider mt-0.5">
-                Total Classes
               </div>
             </div>
 
@@ -615,319 +636,111 @@ export default function DashboardPage() {
         </div>
       ) : (
         /* =========================================================================
-            STUDENT DASHBOARD VIEW (Strictly Class-Filtered - User Requirement 4)
+            STUDENT DASHBOARD VIEW - Subject-led curriculum overview
            ========================================================================= */
-        <div className="space-y-8">
-          {/* Continue Learning Card */}
-          {continueLearningItem && (
-            <div className="p-6 rounded-3xl bg-gradient-to-r from-card to-card/90 border border-border/80 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
-              <div className="space-y-2 max-w-xl">
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-                  <Flame className="w-3.5 h-3.5 text-amber-500" /> Continue Where You Left Off
+        <div className="space-y-7">
+          <section className="relative isolate overflow-hidden rounded-3xl border border-border/80 bg-card px-6 py-7 shadow-sm sm:px-8 sm:py-9">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-20 -top-24 -z-10 h-64 w-64 rounded-full bg-primary/10 blur-3xl"
+            />
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+              <div className="max-w-2xl space-y-3">
+                <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary">
+                  <GraduationCap className="h-3.5 w-3.5" />
+                  Student learning space
+                  {studentClass?.name && <span className="text-muted-foreground">· {studentClass.name}</span>}
                 </div>
-                <h2 className="text-xl sm:text-2xl font-black text-foreground">
-                  {continueLearningItem.chapterTitle}
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  {continueLearningItem.subject} • {studentClass?.name}
+                <div>
+                  <p className="mb-1 text-sm text-muted-foreground">{currentDateStr}</p>
+                  <h1 className="text-3xl font-black tracking-tight text-foreground sm:text-4xl">
+                    Welcome back, <span className="gradient-accent-text">{displayName}</span>
+                  </h1>
+                </div>
+                <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+                  Pick a subject to explore its chapters, study materials, and quizzes. Your class curriculum is all in one place.
                 </p>
-
-                {/* Progress bar */}
-                <div className="space-y-1 pt-1 max-w-xs">
-                  <div className="flex justify-between text-[11px] text-muted-foreground">
-                    <span>Performance Progress</span>
-                    <span className="font-bold text-foreground">{continueLearningItem.progress}%</span>
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-teal-500 to-cyan-500 rounded-full transition-all"
-                      style={{ width: `${continueLearningItem.progress}%` }}
-                    />
-                  </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:min-w-64">
+                <div className="rounded-2xl border border-border/70 bg-background/80 p-4">
+                  <BookOpen className="mb-3 h-4 w-4 text-primary" />
+                  <div className="text-2xl font-black text-foreground">{studentSubjects.length}</div>
+                  <div className="text-xs font-medium text-muted-foreground">Subjects</div>
+                </div>
+                <div className="rounded-2xl border border-border/70 bg-background/80 p-4">
+                  <Layers className="mb-3 h-4 w-4 text-primary" />
+                  <div className="text-2xl font-black text-foreground">{studentChapters.length}</div>
+                  <div className="text-xs font-medium text-muted-foreground">Chapters</div>
                 </div>
               </div>
-
-              <div className="flex items-center gap-3 shrink-0">
-                <Button
-                  onClick={() =>
-                    navigate(
-                      `/classes/${continueLearningItem.classId}/subjects/${continueLearningItem.subjectId}/chapters/${continueLearningItem.chapterId}/content`
-                    )
-                  }
-                  className="text-xs font-bold rounded-xl h-10 px-4 bg-primary text-primary-foreground shadow-xs gap-1.5"
-                >
-                  <BookOpen className="w-4 h-4" /> Study Notes
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    navigate(
-                      `/classes/${continueLearningItem.classId}/subjects/${continueLearningItem.subjectId}/chapters/${continueLearningItem.chapterId}/quiz`
-                    )
-                  }
-                  className="text-xs font-bold rounded-xl h-10 px-4 gap-1.5"
-                >
-                  <PlayCircle className="w-4 h-4 text-primary" /> Take Quiz
-                </Button>
-              </div>
             </div>
-          )}
+          </section>
 
-          {/* Student Overview Cards (My Class, My Subjects, My Books, My Chapters) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div
-              onClick={() => navigate("/classes")}
-              className="p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 transition-all cursor-pointer shadow-xs"
-            >
-              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-3">
-                <GraduationCap className="w-5 h-5" />
-              </div>
-              <div className="text-xl font-black text-foreground truncate">
-                {studentClass?.name || "My Class"}
-              </div>
-              <div className="text-xs text-muted-foreground font-semibold mt-0.5">
-                Enrolled Class
-              </div>
-            </div>
-
-            <div
-              onClick={() => navigate("/subjects")}
-              className="p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 transition-all cursor-pointer shadow-xs"
-            >
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center mb-3">
-                <BookOpen className="w-5 h-5" />
-              </div>
-              <div className="text-xl font-black text-foreground">
-                {studentSubjects.length}
-              </div>
-              <div className="text-xs text-muted-foreground font-semibold mt-0.5">
-                Class Subjects
-              </div>
-            </div>
-
-            <div
-              onClick={() => navigate("/books")}
-              className="p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 transition-all cursor-pointer shadow-xs"
-            >
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-3">
-                <BookMarked className="w-5 h-5" />
-              </div>
-              <div className="text-xl font-black text-foreground">
-                {studentBooks.length || studentSubjects.length}
-              </div>
-              <div className="text-xs text-muted-foreground font-semibold mt-0.5">
-                Sindh Board Books
-              </div>
-            </div>
-
-            <div
-              onClick={() => navigate("/chapters")}
-              className="p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 transition-all cursor-pointer shadow-xs"
-            >
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-3">
-                <Layers className="w-5 h-5" />
-              </div>
-              <div className="text-xl font-black text-foreground">
-                {studentChapters.length || 24}
-              </div>
-              <div className="text-xs text-muted-foreground font-semibold mt-0.5">
-                Course Chapters
-              </div>
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">Your subjects</h2>
+              <p className="text-sm text-muted-foreground">Choose a subject to see every chapter in your curriculum.</p>
             </div>
           </div>
 
-          {/* Academic Progress & Scores */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-6 rounded-2xl bg-card border border-border/80 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Overall Syllabus Completion
-                </span>
-                <Sparkles className="w-4 h-4 text-primary" />
-              </div>
-              <div className="text-4xl font-black text-foreground">
-                {overallProgressPercentage}%
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-teal-500 to-cyan-500 rounded-full transition-all"
-                  style={{ width: `${overallProgressPercentage}%` }}
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Based on passed chapter assessment tests for {studentClass?.name}.
+          {studentSubjects.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-border bg-card px-6 py-14 text-center">
+              <BookOpen className="mx-auto mb-3 h-9 w-9 text-muted-foreground/60" />
+              <h3 className="font-semibold text-foreground">No subjects available yet</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Subjects for {studentClass?.name || "your class"} will appear here once they are added.
               </p>
             </div>
-
-            <div className="p-6 rounded-2xl bg-card border border-border/80 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Quizzes Attempted
-                </span>
-                <HelpCircle className="w-4 h-4 text-cyan-500" />
-              </div>
-              <div className="text-4xl font-black text-foreground">
-                {attemptedQuizzesCount} <span className="text-base text-muted-foreground font-semibold">/ {totalQuizzesCount}</span>
-              </div>
-              <div className="text-xs text-muted-foreground">
-                Average score across all attempts: <strong className="text-foreground">{avgQuizScore}%</strong>
-              </div>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-card border border-border/80 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Class Assignments
-                </span>
-                <Award className="w-4 h-4 text-amber-500" />
-              </div>
-              <div className="text-4xl font-black text-foreground">
-                {studentAssignments.length}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                Active tasks assigned to your section for this semester.
-              </div>
-            </div>
-          </div>
-
-          {/* Subjects Grid */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-black text-foreground flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-primary" /> My Class Subjects
-              </h2>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => navigate("/subjects")}
-                className="text-xs text-primary font-bold"
-              >
-                View All Subjects <ChevronRight className="w-3.5 h-3.5 ml-1" />
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {studentSubjects.map((sub) => (
-                <div
-                  key={sub.id}
-                  onClick={() => navigate(`/classes/${sub.classId}/subjects/${sub.id}/chapters`)}
-                  className="p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
-                >
-                  <div className="space-y-2">
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-primary/10 text-primary">
-                      {sub.code || "STBB"}
-                    </span>
-                    <h3 className="font-bold text-sm text-foreground">{sub.name}</h3>
-                    <p className="text-xs text-muted-foreground line-clamp-2">
-                      {sub.description || "Sindh Textbook Board approved syllabus."}
-                    </p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between text-xs text-primary font-bold">
-                    <span>Browse Chapters</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 2-Col Bottom Section: Upcoming Quizzes & Available Assignments */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Upcoming Quizzes */}
-            <div className="p-5 rounded-2xl bg-card border border-border/80 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-                  <HelpCircle className="w-4 h-4 text-primary" /> Upcoming Quizzes
-                </h3>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => navigate("/quizzes")}
-                  className="text-xs text-primary font-bold"
-                >
-                  All Quizzes
-                </Button>
-              </div>
-
-              {studentQuizzes.length === 0 ? (
-                <div className="text-center py-8 text-xs text-muted-foreground">
-                  No upcoming quizzes for your class currently.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {studentQuizzes.slice(0, 4).map((q) => (
-                    <div
-                      key={q.id}
-                      className="p-3.5 rounded-xl bg-muted/30 border border-border/60 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold text-foreground truncate">{q.title}</div>
-                        <div className="text-[11px] text-muted-foreground mt-0.5">
-                          {q.timeLimitMinutes || 15} Mins • {q.questions?.length || 5} Questions
-                        </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {studentSubjects.map((sub) => {
+                const counts = studentSubjectChapterCounts.find((item) => item.subjectId === sub.id);
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() =>
+                      navigate(`/classes/${sub.classId || studentClassId}/subjects/${sub.id}/chapters`)
+                    }
+                    className="group relative flex min-h-56 w-full flex-col overflow-hidden rounded-3xl border border-border/80 bg-card p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                  >
+                    <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-cyan-500 to-emerald-400" />
+                    <div className="flex w-full items-start justify-between gap-4">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
+                        <BookOpen className="h-5 w-5" />
                       </div>
-
-                      <Button
-                        size="sm"
-                        onClick={() => navigate("/quizzes")}
-                        className="text-xs font-bold rounded-xl h-8 gap-1 shadow-xs shrink-0"
-                      >
-                        <PlayCircle className="w-3.5 h-3.5" /> Start
-                      </Button>
+                      <span className="rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {sub.code || "Subject"}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Available Assignments */}
-            <div className="p-5 rounded-2xl bg-card border border-border/80 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-                  <Award className="w-4 h-4 text-primary" /> Available Assignments
-                </h3>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => navigate("/assignments")}
-                  className="text-xs text-primary font-bold"
-                >
-                  All Tasks
-                </Button>
-              </div>
-
-              {studentAssignments.length === 0 ? (
-                <div className="text-center py-8 text-xs text-muted-foreground">
-                  No homework assignments pending.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {studentAssignments.slice(0, 4).map((a) => (
-                    <div
-                      key={a.id}
-                      className="p-3.5 rounded-xl bg-muted/30 border border-border/60 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold text-foreground truncate">{a.title}</div>
-                        <div className="text-[11px] text-muted-foreground mt-0.5">
-                          Due: {a.dueDate ? new Date(a.dueDate).toLocaleDateString() : "No deadline"}
-                        </div>
+                    <div className="mt-5 w-full">
+                      <h3 className="text-lg font-bold tracking-tight text-foreground transition-colors group-hover:text-primary">
+                        {sub.name}
+                      </h3>
+                      <p className="mt-1 line-clamp-2 min-h-10 text-sm leading-relaxed text-muted-foreground">
+                        {sub.description || "Explore the syllabus and learning materials for this subject."}
+                      </p>
+                    </div>
+                    <div className="mt-auto flex w-full items-center justify-between border-t border-border/70 pt-4">
+                      <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Layers className="h-3.5 w-3.5 text-primary" />
+                          {counts?.chapterCount || 0} chapters
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <HelpCircle className="h-3.5 w-3.5 text-primary" />
+                          {counts?.quizCount || 0} quizzes
+                        </span>
                       </div>
-
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => navigate("/assignments")}
-                        className="text-xs font-semibold rounded-xl h-8 shrink-0"
-                      >
-                        Submit
-                      </Button>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-primary">
+                        Open <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>

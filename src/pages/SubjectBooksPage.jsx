@@ -61,12 +61,18 @@ export default function SubjectBooksPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currentClass = classes.find((c) => String(c.id) === String(classId));
-  const currentSubject = subjects.find((s) => String(s.id) === String(subjectId));
+  const currentSubject = subjects.find(
+    (s) =>
+      String(s.id) === String(subjectId) &&
+      String(s.classId) === String(classId)
+  );
 
   const subjectBooks = useMemo(() => {
     // Firestore books for this subject
     let list = books.filter(
-      (b) => String(b.subjectId) === String(subjectId)
+      (b) =>
+        String(b.subjectId) === String(subjectId) &&
+        String(b.classId) === String(classId)
     );
 
     if (search.trim()) {

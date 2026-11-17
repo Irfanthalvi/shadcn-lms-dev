@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useLms } from "@/context/LmsContext";
+import { useAuth } from "@/context/AuthContext";
 import {
   BookOpen,
   FileText,
@@ -23,13 +24,14 @@ import {
 import toast from "react-hot-toast";
 
 export default function StudyMaterialPage() {
-  const { studyMaterials, classes, isAdmin, userProfile } = useLms();
+  const { studyMaterials, classes } = useLms();
+  const { isAdmin, userProfile } = useAuth();
   const studentClassId = !isAdmin && userProfile?.classId ? String(userProfile.classId) : null;
   const [selectedClass, setSelectedClass] = useState(studentClassId || "all");
   const [search, setSearch] = useState("");
   const [previewMaterial, setPreviewMaterial] = useState(null);
 
-  const activeClassId = studentClassId || selectedClass;
+  const activeClassId = isAdmin ? selectedClass : studentClassId || "__unassigned__";
 
   const filteredMaterials = useMemo(() => {
     return (studyMaterials || []).filter((sm) => {

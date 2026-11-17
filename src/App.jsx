@@ -10,6 +10,7 @@ import LoadingBar from "react-top-loading-bar";
 import { LmsProvider } from "@/context/LmsContext";
 import { AuthProvider } from "@/context/AuthContext";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
+import StudentClassGuard from "@/components/auth/StudentClassGuard";
 import NotFound from "@/components/subject/not-found";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
@@ -163,9 +164,11 @@ function AppRoutes({ loadingBarRef }) {
             path="/classes/:classId/subjects"
             element={
               <ProtectedRoute requireAdmin={false}>
-                <DashboardLayout>
-                  <ClassSubjectsPage />
-                </DashboardLayout>
+                <StudentClassGuard>
+                  <DashboardLayout>
+                    <ClassSubjectsPage />
+                  </DashboardLayout>
+                </StudentClassGuard>
               </ProtectedRoute>
             }
           />
@@ -175,9 +178,11 @@ function AppRoutes({ loadingBarRef }) {
             path="/classes/:classId/subjects/:subjectId/books"
             element={
               <ProtectedRoute requireAdmin={false}>
-                <DashboardLayout>
-                  <SubjectBooksPage />
-                </DashboardLayout>
+                <StudentClassGuard>
+                  <DashboardLayout>
+                    <SubjectBooksPage />
+                  </DashboardLayout>
+                </StudentClassGuard>
               </ProtectedRoute>
             }
           />
@@ -187,9 +192,11 @@ function AppRoutes({ loadingBarRef }) {
             path="/classes/:classId/subjects/:subjectId/books/:bookId/chapters"
             element={
               <ProtectedRoute requireAdmin={false}>
-                <DashboardLayout>
-                  <SubjectChaptersPage />
-                </DashboardLayout>
+                <StudentClassGuard>
+                  <DashboardLayout>
+                    <SubjectChaptersPage />
+                  </DashboardLayout>
+                </StudentClassGuard>
               </ProtectedRoute>
             }
           />
@@ -199,9 +206,11 @@ function AppRoutes({ loadingBarRef }) {
             path="/classes/:classId/subjects/:subjectId/chapters"
             element={
               <ProtectedRoute requireAdmin={false}>
-                <DashboardLayout>
-                  <SubjectChaptersPage />
-                </DashboardLayout>
+                <StudentClassGuard>
+                  <DashboardLayout>
+                    <SubjectChaptersPage />
+                  </DashboardLayout>
+                </StudentClassGuard>
               </ProtectedRoute>
             }
           />
@@ -211,9 +220,11 @@ function AppRoutes({ loadingBarRef }) {
             path="/classes/:classId/subjects/:subjectId/books/:bookId/chapters/:chapterId/content"
             element={
               <ProtectedRoute requireAdmin={false}>
-                <DashboardLayout>
-                  <ChapterContentPage />
-                </DashboardLayout>
+                <StudentClassGuard>
+                  <DashboardLayout>
+                    <ChapterContentPage />
+                  </DashboardLayout>
+                </StudentClassGuard>
               </ProtectedRoute>
             }
           />
@@ -221,9 +232,11 @@ function AppRoutes({ loadingBarRef }) {
             path="/classes/:classId/subjects/:subjectId/chapters/:chapterId/content"
             element={
               <ProtectedRoute requireAdmin={false}>
-                <DashboardLayout>
-                  <ChapterContentPage />
-                </DashboardLayout>
+                <StudentClassGuard>
+                  <DashboardLayout>
+                    <ChapterContentPage />
+                  </DashboardLayout>
+                </StudentClassGuard>
               </ProtectedRoute>
             }
           />
@@ -233,9 +246,11 @@ function AppRoutes({ loadingBarRef }) {
             path="/classes/:classId/subjects/:subjectId/books/:bookId/chapters/:chapterId/quiz"
             element={
               <ProtectedRoute requireAdmin={false}>
-                <DashboardLayout>
-                  <ClassQuizPage />
-                </DashboardLayout>
+                <StudentClassGuard>
+                  <DashboardLayout>
+                    <ClassQuizPage />
+                  </DashboardLayout>
+                </StudentClassGuard>
               </ProtectedRoute>
             }
           />
@@ -243,9 +258,11 @@ function AppRoutes({ loadingBarRef }) {
             path="/classes/:classId/subjects/:subjectId/chapters/:chapterId/quiz"
             element={
               <ProtectedRoute requireAdmin={false}>
-                <DashboardLayout>
-                  <ClassQuizPage />
-                </DashboardLayout>
+                <StudentClassGuard>
+                  <DashboardLayout>
+                    <ClassQuizPage />
+                  </DashboardLayout>
+                </StudentClassGuard>
               </ProtectedRoute>
             }
           />

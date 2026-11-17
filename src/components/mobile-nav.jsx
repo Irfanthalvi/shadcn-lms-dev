@@ -42,7 +42,6 @@ export default function MobileNav() {
     ]
     : [
       { to: "/dashboard", label: "Home", icon: LayoutDashboard },
-      { to: "/classes", label: "Classes", icon: GraduationCap },
       { to: "/quizzes", label: "Quizzes", icon: HelpCircle },
       { to: "/progress", label: "Progress", icon: BarChart3 },
     ];
@@ -62,9 +61,6 @@ export default function MobileNav() {
       { to: "/profile", label: "Admin Profile", icon: User },
     ]
     : [
-      { to: "/subjects", label: "My Subjects", icon: BookOpen },
-      { to: "/books", label: "My Textbooks", icon: BookOpen },
-      { to: "/chapters", label: "My Chapters", icon: Layers },
       { to: "/assignments", label: "Assignments", icon: Award },
       { to: "/results", label: "Results & Scorecards", icon: Trophy },
       { to: "/leaderboard", label: "Leaderboard", icon: Sparkles },

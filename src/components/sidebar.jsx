@@ -83,10 +83,6 @@ export default function Sidebar({
   // Student Navigation strictly aligned with their class per prompt requirements
   const studentNav = [
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { to: "/classes", label: "My Class", icon: GraduationCap },
-    { to: "/subjects", label: "My Subjects", icon: BookOpen },
-    { to: "/books", label: "My Books", icon: BookMarked },
-    { to: "/chapters", label: "My Chapters", icon: Layers },
     { to: "/quizzes", label: "Upcoming Quizzes", icon: HelpCircle },
     { to: "/assignments", label: "Available Assignments", icon: Award },
     { to: "/results", label: "Recent Results", icon: Trophy },

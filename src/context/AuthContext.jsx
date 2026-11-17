@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import {
@@ -32,8 +39,10 @@ export const AuthProvider = ({ children }) => {
     try {
       const profile = await getUserProfile(firebaseUser.uid);
       setUserProfile(profile);
+
       const admin = checkAdminStatus(profile);
       setIsAdmin(admin);
+
       return profile;
     } catch (err) {
       console.error("Failed to load user profile from Firestore:", err);
@@ -47,12 +56,14 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
+
       if (firebaseUser) {
         await fetchAndSetProfile(firebaseUser);
       } else {
         setUserProfile(null);
         setIsAdmin(false);
       }
+
       setLoading(false);
     });
 
@@ -62,30 +73,39 @@ export const AuthProvider = ({ children }) => {
   // Login handler
   const login = async (email, password) => {
     try {
-      const { user: authedUser, profile, isAdmin: isUserAdmin } = await loginWithEmail(
-        email,
-        password
-      );
+      const {
+        user: authedUser,
+        profile,
+        isAdmin: isUserAdmin,
+      } = await loginWithEmail(email, password);
+
       setUser(authedUser);
       setUserProfile(profile);
       setIsAdmin(isUserAdmin);
 
       if (!profile) {
-        throw new Error("No user profile found in Firestore. Please contact the administrator.");
+        throw new Error(
+          "No user profile found in Firestore. Please contact the administrator."
+        );
       }
 
       if (!profile.isApproved) {
-        throw new Error("Your account has not been approved yet. Please wait for an administrator to activate your access.");
+        throw new Error(
+          "Your account has not been approved yet. Please wait for an administrator to activate your access."
+        );
       }
 
       if (profile.role !== "admin") {
-        // Not an admin
         toast.success("Logged in as " + (profile.name || email));
       } else {
         toast.success(`Welcome back, ${profile.name || "Administrator"}!`);
       }
 
-      return { user: authedUser, profile, isAdmin: isUserAdmin };
+      return {
+        user: authedUser,
+        profile,
+        isAdmin: isUserAdmin,
+      };
     } catch (error) {
       const message = getAuthErrorMessage(error);
       throw new Error(message);
@@ -93,19 +113,40 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Register handler
-  const register = async (name, email, password, classId, className) => {
+  const register = async (
+    name,
+    email,
+    password,
+    classId,
+    className,
+    boardId,
+    boardName,
+    groupId,
+    groupName,
+    medium
+  ) => {
     try {
       const { user: registeredUser, profile } = await registerWithEmail(
         name,
         email,
         password,
         classId,
-        className
+        className,
+        boardId,
+        boardName,
+        groupId,
+        groupName,
+        medium
       );
+
       setUser(registeredUser);
       setUserProfile(profile);
       setIsAdmin(checkAdminStatus(profile));
-      return { user: registeredUser, profile };
+
+      return {
+        user: registeredUser,
+        profile,
+      };
     } catch (error) {
       const message = getAuthErrorMessage(error);
       throw new Error(message);
@@ -116,9 +157,11 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     try {
       await logoutUser();
+
       setUser(null);
       setUserProfile(null);
       setIsAdmin(false);
+
       toast.success("Successfully logged out.");
     } catch (error) {
       const message = getAuthErrorMessage(error);
@@ -143,12 +186,16 @@ export const AuthProvider = ({ children }) => {
     if (auth.currentUser) {
       return await fetchAndSetProfile(auth.currentUser);
     }
+
     return null;
   };
 
   // Update profile doc
   const updateProfile = async (data) => {
-    if (!user) throw new Error("No authenticated user.");
+    if (!user) {
+      throw new Error("No authenticated user.");
+    }
+
     await updateUserProfileDoc(user.uid, data);
     await refreshProfile();
   };
@@ -175,9 +222,11 @@ export const AuthProvider = ({ children }) => {
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
+
   if (!context) {
     throw new Error("useAuth must be used within an AuthProvider");
   }
+
   return context;
 };
 

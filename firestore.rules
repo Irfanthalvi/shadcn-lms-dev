@@ -3,34 +3,25 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ==========================================
-    // PRIMARY ADMIN
-    // ==========================================
-
-    function isPrimaryAdmin() {
-      return request.auth != null
-        && request.auth.uid == "sN5Ua7O0vobaxH69qqlbYMcYiwf1";
-    }
-
-    // ==========================================
-    // AUTH HELPERS
-    // ==========================================
-
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    function currentUserDocExists() {
+    function isPrimaryAdmin() {
       return isAuthenticated()
-        && exists(
-          /databases/$(database)/documents/users/$(request.auth.uid)
-        );
+        && request.auth.uid == "sN5Ua7O0vobaxH69qqlbYMcYiwf1";
+    }
+
+    function currentUserDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function currentUserDocExists() {
+      return isAuthenticated() && exists(currentUserDocPath());
     }
 
     function currentUserDoc() {
-      return get(
-        /databases/$(database)/documents/users/$(request.auth.uid)
-      ).data;
+      return get(currentUserDocPath()).data;
     }
 
     function isApprovedAdmin() {
@@ -42,141 +33,171 @@ service cloud.firestore {
         );
     }
 
-    function isApprovedUser() {
-      return isPrimaryAdmin()
-        || (
-          currentUserDocExists()
-          && currentUserDoc().isApproved == true
-        );
+    function isApprovedStudent() {
+      return currentUserDocExists()
+        && currentUserDoc().role == "student"
+        && currentUserDoc().isApproved == true
+        && currentUserDoc().classId is string
+        && currentUserDoc().classId.size() > 0;
     }
 
-    // ==========================================
-    // USERS
-    // ==========================================
+    function canReadClass(classId) {
+      return isApprovedAdmin()
+        || (isApprovedStudent() && currentUserDoc().classId == classId);
+    }
+
+    function isOwnPendingStudentRegistration(userId) {
+      let profile = request.resource.data;
+      let classPath = /databases/$(database)/documents/classes/$(profile.classId);
+
+      return request.auth.uid == userId
+        && profile.keys().hasAll([
+          "name",
+          "email",
+          "role",
+          "isApproved",
+          "createdAt",
+          "classId",
+          "className"
+        ])
+        && profile.keys().hasOnly([
+          "name",
+          "email",
+          "role",
+          "isApproved",
+          "createdAt",
+          "classId",
+          "className"
+        ])
+        && profile.name is string
+        && profile.name.size() > 0
+        && profile.email is string
+        && profile.email == request.auth.token.email
+        && profile.role == "student"
+        && profile.isApproved == false
+        && profile.createdAt is timestamp
+        && profile.classId is string
+        && profile.classId.size() > 0
+        && profile.className is string
+        && profile.className.size() > 0
+        && exists(classPath)
+        && get(classPath).data.name == profile.className;
+    }
 
     match /users/{userId} {
+      allow get: if isAuthenticated()
+        && (request.auth.uid == userId || isApprovedAdmin());
+      allow list: if isApprovedAdmin();
 
-      // User can read own profile.
-      // Approved admin can read all users.
-      allow read: if isAuthenticated()
-        && (
-          request.auth.uid == userId
-          || isApprovedAdmin()
+      allow create: if isApprovedAdmin()
+        || isOwnPendingStudentRegistration(userId);
+
+      allow update: if isApprovedAdmin()
+        || (
+          isAuthenticated()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "updatedAt"])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
         );
 
-      // User registration + admin creation.
-      allow create: if isAuthenticated()
-        && (
-          isPrimaryAdmin()
-
-          || isApprovedAdmin()
-
-          || (
-            request.auth.uid == userId
-            && request.resource.data.role == "student"
-            && request.resource.data.isApproved == false
-          )
-
-          || (
-            request.auth.uid == userId
-            && request.resource.data.role == "admin"
-            && request.resource.data.isApproved == true
-          )
-        );
-
-      // Admin can approve/revoke students.
-      // Users can update their own profile without changing
-      // role or approval status.
-      allow update: if isAuthenticated()
-        && (
-          isPrimaryAdmin()
-
-          || (
-            isApprovedAdmin()
-            && request.resource.data.role == resource.data.role
-          )
-
-          || (
-            request.auth.uid == userId
-            && request.resource.data.role == resource.data.role
-            && request.resource.data.isApproved == resource.data.isApproved
-          )
-        );
-
-      // Only admin can delete users.
       allow delete: if isApprovedAdmin();
     }
 
-    // ==========================================
-    // CLASSES
-    // ==========================================
-
     match /classes/{classId} {
-      allow read: if isApprovedUser();
+      // Class names are needed for admission registration, not educational content.
+      allow read: if true;
       allow create, update, delete: if isApprovedAdmin();
     }
-
-    // ==========================================
-    // SUBJECTS
-    // ==========================================
 
     match /subjects/{subjectId} {
-      allow read: if isApprovedUser();
+      allow read: if canReadClass(resource.data.classId);
       allow create, update, delete: if isApprovedAdmin();
     }
 
-    // ==========================================
-    // CHAPTERS
-    // ==========================================
+    match /books/{bookId} {
+      allow read: if canReadClass(resource.data.classId);
+      allow create, update, delete: if isApprovedAdmin();
+    }
 
     match /chapters/{chapterId} {
-      allow read: if isApprovedUser();
+      allow read: if canReadClass(resource.data.classId);
       allow create, update, delete: if isApprovedAdmin();
     }
 
-    // ==========================================
-    // QUIZZES
-    // ==========================================
-
     match /quizzes/{quizId} {
-      allow read: if isApprovedUser();
-      allow create, update, delete: if isApprovedAdmin();
+      // Quiz answer keys are stored in the same documents, so students use the
+      // authenticated server endpoint for sanitized quizzes and trusted grading.
+      allow read, create, update, delete: if isApprovedAdmin();
 
       match /questions/{questionId} {
-        allow read: if isApprovedUser();
-        allow create, update, delete: if isApprovedAdmin();
+        allow read, create, update, delete: if isApprovedAdmin();
       }
     }
 
-    // ==========================================
-    // QUIZ ATTEMPTS
-    // ==========================================
-
     match /quiz_attempts/{attemptId} {
-
-      // Admin can read all attempts.
-      // Student can read only their own attempts.
-      allow read: if isApprovedAdmin()
+      allow get, list: if isApprovedAdmin()
         || (
-          isApprovedUser()
+          isApprovedStudent()
           && resource.data.userId == request.auth.uid
         );
+      allow create, update, delete: if isApprovedAdmin();
+    }
 
-      // Approved student can submit only their own attempt.
-      allow create: if isApprovedUser()
-        && request.resource.data.userId == request.auth.uid;
+    match /quiz_attempt_locks/{lockId} {
+      allow read, write: if false;
+    }
 
-      // Only admin can modify/delete attempts.
+    match /assignments/{assignmentId} {
+      allow read: if canReadClass(resource.data.classId);
+      allow create, update, delete: if isApprovedAdmin();
+    }
+
+    match /assignment_submissions/{submissionId} {
+      allow read: if isApprovedAdmin()
+        || (
+          isApprovedStudent()
+          && resource.data.userId == request.auth.uid
+          && resource.data.classId == currentUserDoc().classId
+        );
+
+      allow create: if isApprovedStudent()
+        && request.resource.data.keys().hasAll([
+          "assignmentId",
+          "userId",
+          "userName",
+          "userEmail",
+          "classId",
+          "response",
+          "submittedAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "assignmentId",
+          "userId",
+          "userName",
+          "userEmail",
+          "classId",
+          "response",
+          "submittedAt"
+        ])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.userName == currentUserDoc().name
+        && request.resource.data.userEmail == currentUserDoc().email
+        && request.resource.data.classId == currentUserDoc().classId
+        && request.resource.data.response is string
+        && request.resource.data.response.size() > 0
+        && request.resource.data.response.size() <= 50000
+        && request.resource.data.submittedAt == request.time
+        && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
+        && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.classId
+          == currentUserDoc().classId;
+
       allow update, delete: if isApprovedAdmin();
     }
 
-    // ==========================================
-    // CATCH-ALL
-    // ==========================================
-
+    // Future collections are denied unless an explicit policy is added above.
     match /{document=**} {
-      allow read: if isApprovedUser();
-      allow write: if isApprovedAdmin();
+      allow read, write: if false;
     }
   }
 }
